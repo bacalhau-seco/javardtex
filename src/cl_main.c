@@ -68,7 +68,9 @@ int CL_title(){
     return picked;
 }
 
-void CL_single() {
+void CL_single() { // this is where the Singleplayer game runs,
+                   // this should start an instance of the server in Singleplayer mode
+                   // probably will have to use threads.
     static int init = 0;
     static Camera cam;
     static Body player;
