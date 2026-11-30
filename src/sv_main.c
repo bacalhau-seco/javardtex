@@ -20,7 +20,6 @@ static int64_t get_time_ns() {
 void SV_main(char *ip, int port, int maxplayers, int gamemode)
 {
     char buf[1400];
-    char *command[256]; // commands sent by the client
     struct timespec tick;
     uint64_t tc = 0; // tick count
     int playercount = 0;
@@ -49,7 +48,7 @@ void SV_main(char *ip, int port, int maxplayers, int gamemode)
         // JOIN A SERVER
         if (n != -1) { // if the buffer isnt empty
             switch ((uint8_t)buf[0]) {
-                case JOIN:
+                case JOIN: {
                     pckt_join_t j;
                     memcpy(&j, buf, sizeof(j));
                     for (int i = 0; i < maxplayers; i++) {
@@ -74,6 +73,7 @@ void SV_main(char *ip, int port, int maxplayers, int gamemode)
                     }
 
                     break;
+                }
                 char ip[INET_ADDRSTRLEN];
                 inet_ntop(AF_INET, &from.sin_addr, ip, sizeof ip);
                 sendto(sockfd, "welcome player", 4, 0, (struct sockaddr *)&from, fromlen);
