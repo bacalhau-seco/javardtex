@@ -35,16 +35,14 @@ int main(int argc, char *argv[])
                 port = atoi(argv[3]);
             }
             printf("connecting to the server on %s:%i\n", ip, port);
-            CL_main(ip, port);
+            CL_net(ip, port);
         }
         else {
             printf("server usage: server ip port playercount gamemode\n");
             printf("client usage: join ip port\n");
         }
     }else {
-        const char *addr = "127.0.0.1";
-        const int port = 6969;
-        CL_main(addr, port);
+        CL_main();
     }
     return 0;
 }
