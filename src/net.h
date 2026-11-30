@@ -7,11 +7,11 @@
 
 // TODO: peer2peer chalange to validate players 
 
-typedef enum {FREE, CONNECTED} clstate_t; // possible client slot states
+typedef enum {FREE, CONNECTED} slotstate_t; // possible client slot states
                                           // goal here is that the server will keep track of
                                           // which slots are free, which ones have players!
 typedef struct {
-    clstate_t state;
+    slotstate_t state;
     struct sockaddr_in addr;
     char name[32];
     double lastmsg; // timestamp of the last time client was pinged

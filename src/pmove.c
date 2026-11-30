@@ -3,50 +3,46 @@
 
 void Body_OnLand(Body *body)
 {
-    Vector3 hvel = {.x=body->velocity.x, .y=0.0f, .z=body->velocity.z};
+    Vector3 hvel = {.x=body->velocity.x, .y=body->velocity.y, .z=0.0f};
     float speed = Vector3Length(hvel);
     if (speed > JUMP_PENALTY)
     {
         hvel = Vector3Scale(hvel, (speed - JUMP_PENALTY) / speed);
 
         body->velocity.x = hvel.x;
-        body->velocity.z = hvel.z;
+        body->velocity.y = hvel.y;
     }
 }
 
-// Update body considering current world state
 void UpdateBody(Body *body, float rot, char side, char forward, bool jumpPressed, bool crouchHold)
 {
-    Vector2 input = (Vector2){ (float)side, (float)-forward }; // side = horizontal input / forward = vertical input
+    Vector2 input = (Vector2){ (float)side, (float)forward }; // side = strafe input / forward = forward input
     if ((side != 0) && (forward != 0)) input = Vector2Normalize(input); // normalizes input
 
     float delta = GetFrameTime();
 
-    if (!body->isGrounded) body->velocity.y -= GRAVITY*delta;
+    if (!body->isGrounded) body->velocity.z -= GRAVITY*delta;
 
     if (body->isGrounded && jumpPressed)
     {
-        body->velocity.y = JUMP_FORCE;
+        body->velocity.z = JUMP_FORCE;
         body->isGrounded = false;
     }
-    Vector3 front = { sinf(rot), 0.f, cosf(rot) };
-    Vector3 right = { cosf(rot), 0.f, -sinf(rot) };
+    Vector3 front = {  cosf(rot), sinf(rot), 0.f };
+    Vector3 right = {  sinf(rot), -cosf(rot), 0.f };
 
-    Vector3 wishDir = (Vector3){ input.x*right.x + input.y*front.x, 0.0f, input.x*right.z + input.y*front.z, }; // essentially "wishDir" from quake
+    Vector3 wishDir = (Vector3){ input.x*right.x + input.y*front.x, input.x*right.y + input.y*front.y, 0.0f }; // essentially "wishDir" from quake
     wishDir = Vector3Normalize(wishDir);
     body->dir = wishDir;
     
-    Vector3 hvel = {body->velocity.x, 0.0f, body->velocity.z};
+    Vector3 hvel = {body->velocity.x, body->velocity.y, 0.0f};
 
-    // RUNS ON GROUND
     if (body->isGrounded)
     {
         Vector3 wishveloc = Vector3Scale(body->dir, MAX_SPEED);
         float wishspd = Vector3Length(wishveloc);
         wishveloc = Vector3Normalize(wishveloc);
 
-
-        // FRICTION
         float speed = Vector3Length(hvel);
 
         if (speed > 0.001f)
@@ -66,12 +62,10 @@ void UpdateBody(Body *body, float rot, char side, char forward, bool jumpPressed
             float scale = newspeed / speed;
 
             body->velocity.x *= scale;
-            body->velocity.z *= scale;
+            body->velocity.y *= scale;
         }
 
-
-        // ACCELERATION
-        hvel = (Vector3){ body->velocity.x, 0.0f, body->velocity.z };
+        hvel = (Vector3){ body->velocity.x, body->velocity.y, 0.0f };
 
         float currentSpeed = Vector3DotProduct(hvel, wishveloc);
 
@@ -85,7 +79,7 @@ void UpdateBody(Body *body, float rot, char side, char forward, bool jumpPressed
                 accelSpeed = addSpeed;
 
             body->velocity.x += wishveloc.x * accelSpeed;
-            body->velocity.z += wishveloc.z * accelSpeed;
+            body->velocity.y += wishveloc.y * accelSpeed;
         }
     }
     // RUNS ON AIR
@@ -111,11 +105,11 @@ void UpdateBody(Body *body, float rot, char side, char forward, bool jumpPressed
                 accel = addSpeed;
 
             hvel.x += wishveloc.x * accel;
-            hvel.z += wishveloc.z * accel;
+            hvel.y += wishveloc.y * accel;
         }
 
         body->velocity.x = hvel.x;
-        body->velocity.z = hvel.z;
+        body->velocity.y = hvel.y;
     }
     body->position.x += body->velocity.x * delta;
     body->position.y += body->velocity.y * delta;
@@ -123,10 +117,10 @@ void UpdateBody(Body *body, float rot, char side, char forward, bool jumpPressed
 
     bool wasGrounded = body->isGrounded;
 
-    if (body->position.y <= 0.0f)
+    if (body->position.z <= 0.0f)
     {
-        body->position.y = 0.0f;
-        body->velocity.y = 0.0f;
+        body->position.z = 0.0f;
+        body->velocity.z = 0.0f;
         body->isGrounded = true;
     }
 

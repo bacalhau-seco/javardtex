@@ -1,6 +1,12 @@
 #include "protocol.h"
 #include "net.h"
 #include "client.h"
+#include "world.h"
+#include "pmove.h"
+#include "pcamera.h"
+#include "pinput.h"
+#include "raymath.h"
+#include <raylib.h>
 #include <netinet/in.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -10,7 +16,88 @@
 #include <unistd.h>
 #include <sys/socket.h>
 
-void CL_main(const char *addr, const int port) {
+#define SCREEN_W 1280
+#define SCREEN_H 720
+
+static const char *items[] = { "Singleplayer", "Multiplayer", "Quit" };
+#define ITEM_COUNT ((int)(sizeof items / sizeof items[0]))
+
+
+void CL_main() {
+    clstate_t state = CL_MENU;
+
+    InitWindow(SCREEN_W, SCREEN_H, "javardtex");
+    SetTargetFPS(60);
+
+    while (!WindowShouldClose()) {
+        BeginDrawing();
+        ClearBackground(BLACK);
+
+    if (state == CL_MENU) {
+        switch (CL_title()) {
+            case 0: state = CL_PLAYSINGLE; break;
+            case 1: state = CL_CONNECTING; break;
+            case 2: CloseWindow(); return;
+        }
+    }
+    if (state == CL_PLAYSINGLE) {
+        CL_single();
+    }
+
+        EndDrawing();
+    }
+    CloseWindow();
+}
+
+int CL_title(){
+    static int sel = 0;
+    int picked = -1;
+
+    if (IsKeyPressed(KEY_DOWN)) sel = (sel + 1) % ITEM_COUNT;
+    if (IsKeyPressed(KEY_UP))   sel = (sel + ITEM_COUNT - 1) % ITEM_COUNT;
+    if (IsKeyPressed(KEY_ENTER)) picked = sel;
+
+    const int font = 40, step = 60;
+    int top = SCREEN_H / 2 - (ITEM_COUNT * step) / 2;
+
+    DrawText("javardtex", SCREEN_W / 2 - MeasureText("javardtex", 60) / 2, top - 140, 60, RAYWHITE);
+    for (int i = 0; i < ITEM_COUNT; i++) {
+        Color c = (i == sel) ? YELLOW : GRAY;
+        DrawText(items[i], SCREEN_W / 2 - MeasureText(items[i], font) / 2, top + i * step, font, c);
+    }
+    return picked;
+}
+
+void CL_single() {
+    static int init = 0;
+    static Camera cam;
+    static Body player;
+    static Vector2 look;
+
+    if (!init) {
+        cam.up = (Vector3){ 0.0f, 0.0f, 1.0f };
+        cam.fovy = 90.0f;
+        cam.projection = CAMERA_PERSPECTIVE;
+        player.position = (Vector3){ 0.0f, 0.0f, 0.0f };
+        DisableCursor();
+        init = 1;
+        return;
+    }
+
+    InputState in = GetInputState();
+    look.x -= in.mouse.x * 0.003f;         // yaw, sens as a const for now
+    look.y += in.mouse.y * 0.003f;         // pitch, Camera_Update negates + clamps it
+
+    UpdateBody(&player, look.x, in.side, in.forward, in.jump, in.crouch);
+    Camera_Update(&cam, &player, look, 0.0f);
+
+    BeginMode3D(cam);
+        DrawLevel();
+    EndMode3D();
+
+}
+
+void CL_net(const char *addr, const int port) {
     char buf[1400];
     pckt_join_t join = {.type = JOIN, .name = "player"};
     int sockfd = NET_StartSocket(NULL, 0);
