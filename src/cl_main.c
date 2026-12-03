@@ -1,10 +1,12 @@
 #include "protocol.h"
 #include "net.h"
+#include "server.h"
 #include "client.h"
 #include "world.h"
 #include "pmove.h"
 #include "pcamera.h"
 #include "pinput.h"
+#include <bits/pthreadtypes.h>
 #include <raylib.h>
 #include <netinet/in.h>
 #include <stddef.h>
@@ -105,6 +107,9 @@ void CL_multi() { // this is where the Multiplayer game runs,
 void CL_single() { // this is where the Singleplayer game runs,
                    // this should start an instance of the server in Singleplayer mode
                    // probably will have to use threads.
+    pthread_t server;
+    pthread_create(&server, NULL, sv_main, NULL);
+    pthread_join(server, NULL);
     static int init = 0;
     static Camera cam;
     static Body player;
@@ -121,8 +126,17 @@ void CL_single() { // this is where the Singleplayer game runs,
     }
 
     InputState in = GetInputState();
-    look.x -= in.mouse.x * 0.003f;         // yaw, sens as a const for now
-    look.y += in.mouse.y * 0.003f;         // pitch, Camera_Update negates + clamps it
+    pckt_move_t mv = {0};
+    mv.type = MOVE;
+    mv.seq = ++cl_seq;
+    mv.side = (int8_t)in.side;
+    mv.forwrd = (int8_t)in.forward;
+    mv.buttons = (in.jump ? BTN_JUMP : 0) | (in.crouch ? BTN_CROUCH : 0);
+    mv.yaw = look.x;
+    mv.pitch = look.y;
+    send(cl_sock, &mv, sizeof mv, 0);
+    look.x -= in.mouse.x * 0.003f;
+    look.y += in.mouse.y * 0.003f;
 
     UpdateBody(&player, look.x, in.side, in.forward, in.jump, in.crouch);
     Camera_Update(&cam, &player, look, 0.0f);
