@@ -6,4 +6,6 @@ int CL_title();
 
 void CL_single();
 
+void CL_multi();
+
 void CL_net(const char *addr, const int port);

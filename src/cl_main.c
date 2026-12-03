@@ -5,7 +5,6 @@
 #include "pmove.h"
 #include "pcamera.h"
 #include "pinput.h"
-#include "raymath.h"
 #include <raylib.h>
 #include <netinet/in.h>
 #include <stddef.h>
@@ -43,6 +42,12 @@ void CL_main() {
     if (state == CL_PLAYSINGLE) {
         CL_single();
     }
+    if (state == CL_CONNECTING) {
+        char *ip = "127.0.0.1";
+        int port = 6969;
+        CL_net(ip, port);
+        CL_multi();
+    }
 
         EndDrawing();
     }
@@ -66,6 +71,35 @@ int CL_title(){
         DrawText(items[i], SCREEN_W / 2 - MeasureText(items[i], font) / 2, top + i * step, font, c);
     }
     return picked;
+}
+
+void CL_multi() { // this is where the Multiplayer game runs,
+    static int init = 0;
+    static Camera cam;
+    static Body player;
+    static Vector2 look;
+
+    if (!init) {
+        cam.up = (Vector3){ 0.0f, 0.0f, 1.0f };
+        cam.fovy = 90.0f;
+        cam.projection = CAMERA_PERSPECTIVE;
+        player.position = (Vector3){ 0.0f, 0.0f, 0.0f };
+        DisableCursor();
+        init = 1;
+        return;
+    }
+
+    InputState in = GetInputState();
+    look.x -= in.mouse.x * 0.003f;         // yaw, sens as a const for now
+    look.y += in.mouse.y * 0.003f;         // pitch, Camera_Update negates + clamps it
+
+    UpdateBody(&player, look.x, in.side, in.forward, in.jump, in.crouch);
+    Camera_Update(&cam, &player, look, 0.0f);
+
+    BeginMode3D(cam);
+        DrawLevel();
+    EndMode3D();
+
 }
 
 void CL_single() { // this is where the Singleplayer game runs,

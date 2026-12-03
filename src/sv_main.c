@@ -113,4 +113,3 @@ void SV_main(char *ip, int port, int maxplayers, int gamemode)
     }
     close(sockfd);
 }
-
