@@ -1,4 +1,5 @@
 typedef enum {CL_MENU, CL_CONNECTING, CL_PLAYSINGLE, CL_PLAYMULTI} clstate_t;
+typedef enum {BTN_CROUCH, BTN_JUMP} clbutton_t;
 
 void CL_main();
 

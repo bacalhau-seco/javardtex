@@ -7,6 +7,7 @@
 #include "pcamera.h"
 #include "pinput.h"
 #include <bits/pthreadtypes.h>
+#include <pthread.h>
 #include <raylib.h>
 #include <netinet/in.h>
 #include <stddef.h>
@@ -108,7 +109,7 @@ void CL_single() { // this is where the Singleplayer game runs,
                    // this should start an instance of the server in Singleplayer mode
                    // probably will have to use threads.
     pthread_t server;
-    pthread_create(&server, NULL, sv_main, NULL);
+    pthread_create(&server, NULL, SV_main, NULL);
     pthread_join(server, NULL);
     static int init = 0;
     static Camera cam;
