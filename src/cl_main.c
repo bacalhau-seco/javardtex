@@ -34,6 +34,27 @@ static void *SV_thread(void *arg) { // pthread wrapper, the local server for sin
     return NULL;
 }
 
+static void CL_writenet(Camera *cam, Body *player, Vector2 *look) { // input -> move packet -> local movement and camera
+    InputState in = GetInputState();
+    look->x -= in.mouse.x * 0.003f;         // yaw, sens as a const for now
+    look->y += in.mouse.y * 0.003f;         // pitch, Camera_Update negates + clamps it
+
+    if (cl_sock >= 0) {
+        pckt_move_t mv = {0};
+        mv.type = MOVE;
+        mv.seq = ++cl_seq;
+        mv.side = (int8_t)in.side;
+        mv.forwrd = (int8_t)in.forward;
+        mv.buttons = (in.jump ? BTN_JUMP : 0) | (in.crouch ? BTN_CROUCH : 0);
+        mv.yaw = look->x;
+        mv.pitch = look->y;
+        send(cl_sock, &mv, sizeof mv, 0);
+    }
+
+    UpdateBody(player, look->x, in.side, in.forward, in.jump, in.crouch);
+    Camera_Update(cam, player, *look, 0.0f);
+}
+
 static void CL_readnet() { // reads whatever the server sent us this frame
     char buf[1400];
     if (cl_sock < 0) return;
@@ -98,11 +119,20 @@ int CL_title(){
 
     const int font = 40, step = 60;
     int top = SCREEN_H / 2 - (ITEM_COUNT * step) / 2;
+    Vector2 mouse = GetMousePosition();
 
     DrawText("javardtex", SCREEN_W / 2 - MeasureText("javardtex", 60) / 2, top - 140, 60, RAYWHITE);
     for (int i = 0; i < ITEM_COUNT; i++) {
+        int w = MeasureText(items[i], font);
+        Rectangle box = { SCREEN_W / 2 - w / 2.0f, top + i * (float)step, w, font };
+
+        if (CheckCollisionPointRec(mouse, box)) { // hovering moves the selection, same as the arrows
+            sel = i;
+            if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) picked = i;
+        }
+
         Color c = (i == sel) ? YELLOW : GRAY;
-        DrawText(items[i], SCREEN_W / 2 - MeasureText(items[i], font) / 2, top + i * step, font, c);
+        DrawText(items[i], (int)box.x, (int)box.y, font, c);
     }
     return picked;
 }
@@ -154,14 +184,7 @@ void CL_multi() { // this is where the Multiplayer game runs,
     }
 
     CL_readnet();
-
-    InputState in = GetInputState();
-    look.x -= in.mouse.x * 0.003f;         // yaw, sens as a const for now
-    look.y += in.mouse.y * 0.003f;         // pitch, Camera_Update negates + clamps it
-
-    UpdateBody(&player, look.x, in.side, in.forward, in.jump, in.crouch);
-    Camera_Update(&cam, &player, look, 0.0f);
-
+    CL_writenet(&cam, &player, &look);
     BeginMode3D(cam);
         DrawLevel();
     EndMode3D();
@@ -191,22 +214,7 @@ void CL_single() { // this is where the Singleplayer game runs,
     }
 
     CL_readnet();
-
-    InputState in = GetInputState();
-    pckt_move_t mv = {0};
-    mv.type = MOVE;
-    mv.seq = ++cl_seq;
-    mv.side = (int8_t)in.side;
-    mv.forwrd = (int8_t)in.forward;
-    mv.buttons = (in.jump ? BTN_JUMP : 0) | (in.crouch ? BTN_CROUCH : 0);
-    mv.yaw = look.x;
-    mv.pitch = look.y;
-    send(cl_sock, &mv, sizeof mv, 0);
-    look.x -= in.mouse.x * 0.003f;
-    look.y += in.mouse.y * 0.003f;
-
-    UpdateBody(&player, look.x, in.side, in.forward, in.jump, in.crouch);
-    Camera_Update(&cam, &player, look, 0.0f);
+    CL_writenet(&cam, &player, &look);
 
     BeginMode3D(cam);
         DrawLevel();
