@@ -35,7 +35,8 @@ int main(int argc, char *argv[])
                 port = atoi(argv[3]);
             }
             printf("connecting to the server on %s:%i\n", ip, port);
-            CL_net(ip, port);
+            CL_net(ip, port); // CL_main() reuses this socket, it doesnt reconnect
+            CL_main();
         }
         else {
             printf("server usage: server ip port playercount gamemode\n");

@@ -13,6 +13,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <arpa/inet.h>
 #include <unistd.h>
@@ -23,6 +24,30 @@
 
 static const char *items[] = { "Singleplayer", "Multiplayer", "Quit" };
 #define ITEM_COUNT ((int)(sizeof items / sizeof items[0]))
+
+static int cl_sock = -1;  // socket talking to the server, -1 when not connected
+static uint32_t cl_seq = 0; // move packet counter
+
+static void *SV_thread(void *arg) { // pthread wrapper, the local server for singleplayer
+    (void)arg;
+    SV_main(IP, PORT, 1, GAMEMODE);
+    return NULL;
+}
+
+static void CL_readnet() { // reads whatever the server sent us this frame
+    char buf[1400];
+    if (cl_sock < 0) return;
+
+    ssize_t n = recv(cl_sock, buf, sizeof(buf), MSG_DONTWAIT); // recieves data from the server
+    if (n > 1) {
+        switch ((uint8_t)buf[0]) { // will get the packet type
+            case SNAPSHOT:
+                printf("snapshot recieved");
+                break;
+
+        }
+    }
+}
 
 
 void CL_main() {
@@ -42,13 +67,19 @@ void CL_main() {
             case 2: CloseWindow(); return;
         }
     }
-    if (state == CL_PLAYSINGLE) {
-        CL_single();
+    else if (state == CL_PLAYSINGLE) { // else, so a state change only takes effect next frame
+        CL_single();                   // otherwise the keypress that changed it leaks into it
     }
-    if (state == CL_CONNECTING) {
-        char *ip = "127.0.0.1";
-        int port = 6969;
-        CL_net(ip, port);
+    else if (state == CL_CONNECTING) {
+        switch (CL_prompt()) {
+            case 1: // user typed an address and hit enter
+                if (cl_sock >= 0) state = CL_PLAYMULTI;
+                else state = CL_MENU;
+                break;
+            case -1: state = CL_MENU; break;
+        }
+    }
+    else if (state == CL_PLAYMULTI) {
         CL_multi();
     }
 
@@ -76,6 +107,36 @@ int CL_title(){
     return picked;
 }
 
+int CL_prompt() { // asks for the server address, returns 1 on connect try, -1 on cancel, 0 while typing
+    static char addr[32] = IP;
+    static int len = sizeof(IP) - 1;
+    int port = PORT;
+
+    for (int c = GetCharPressed(); c > 0; c = GetCharPressed()) {
+        if (c >= 32 && c < 127 && len < (int)sizeof addr - 1) addr[len++] = (char)c;
+    }
+    if (IsKeyPressed(KEY_BACKSPACE) && len > 0) addr[--len] = 0;
+    if (IsKeyPressed(KEY_ESCAPE)) return -1;
+
+    DrawText("server address (ip or ip:port)", 40, SCREEN_H / 2 - 80, 30, GRAY);
+    DrawText(addr, 40, SCREEN_H / 2 - 20, 40, RAYWHITE);
+
+    if (!IsKeyPressed(KEY_ENTER)) return 0;
+
+    char *colon = strchr(addr, ':'); // optional :port
+    if (colon) {
+        *colon = 0;
+        port = atoi(colon + 1);
+        if (port <= 0 || port > 65535) {
+            *colon = ':';
+            return 0;
+        }
+    }
+    CL_net(addr, port);
+    if (colon) *colon = ':';
+    return 1;
+}
+
 void CL_multi() { // this is where the Multiplayer game runs,
     static int init = 0;
     static Camera cam;
@@ -91,6 +152,8 @@ void CL_multi() { // this is where the Multiplayer game runs,
         init = 1;
         return;
     }
+
+    CL_readnet();
 
     InputState in = GetInputState();
     look.x -= in.mouse.x * 0.003f;         // yaw, sens as a const for now
@@ -108,9 +171,7 @@ void CL_multi() { // this is where the Multiplayer game runs,
 void CL_single() { // this is where the Singleplayer game runs,
                    // this should start an instance of the server in Singleplayer mode
                    // probably will have to use threads.
-    pthread_t server;
-    pthread_create(&server, NULL, SV_main, NULL);
-    pthread_join(server, NULL);
+    static pthread_t server;
     static int init = 0;
     static Camera cam;
     static Body player;
@@ -122,9 +183,14 @@ void CL_single() { // this is where the Singleplayer game runs,
         cam.projection = CAMERA_PERSPECTIVE;
         player.position = (Vector3){ 0.0f, 0.0f, 0.0f };
         DisableCursor();
+        pthread_create(&server, NULL, SV_thread, NULL); // local server, only started once
+        pthread_detach(server);
+        CL_net(IP, PORT);
         init = 1;
         return;
     }
+
+    CL_readnet();
 
     InputState in = GetInputState();
     pckt_move_t mv = {0};
@@ -149,8 +215,9 @@ void CL_single() { // this is where the Singleplayer game runs,
 }
 
 void CL_net(const char *addr, const int port) {
-    char buf[1400];
     pckt_join_t join = {.type = JOIN, .name = "player"};
+    if (cl_sock >= 0) return; // already connected
+
     int sockfd = NET_StartSocket(NULL, 0);
     if (sockfd < 0) return;
     printf("connecting to %s:%d\n", addr, port);
@@ -173,23 +240,5 @@ void CL_net(const char *addr, const int port) {
 
     send(sockfd, &join, sizeof(join), 0); // joins the game
 
-    for (;;) { // TODO: actual game loop
-
-        size_t n = recv(sockfd, buf, sizeof(buf), MSG_DONTWAIT); // recieves data from the server
-        if (n>1) {
-            switch ((uint8_t)buf[0]) { // will get the packet type
-                case SNAPSHOT:
-                    printf("snapshot recieved");
-                    break;
-            
-            }
-//            printf("%.*s", (int)n, buf); // basically this will print exactly the lenght of buf
-                                                 // so it will read the precision size as n and print buf
-                                                 // vim is so cool that it lets me right comments
-                                                 // like this
-                                                 // now this is a big ass comment
-
-        }
-    }
-    close(sockfd);
+    cl_sock = sockfd; // from here on CL_readnet() pumps the packets, one per frame
 }
