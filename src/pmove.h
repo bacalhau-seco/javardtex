@@ -24,4 +24,4 @@ typedef struct {
 } Body;
 
 void Body_OnLand(Body *body);
-void UpdateBody(Body *body, float rot, char side, char forward, bool jumpPressed, bool crouchHold);
+void UpdateBody(Body *body, float delta, float rot, char side, char forward, bool jumpPressed, bool crouchHold);

@@ -26,7 +26,9 @@ static const char *items[] = { "Singleplayer", "Multiplayer", "Quit" };
 #define ITEM_COUNT ((int)(sizeof items / sizeof items[0]))
 
 static int cl_sock = -1;  // socket talking to the server, -1 when not connected
-static uint32_t cl_seq = 0; // move packet counter
+static uint32_t cl_seq = 0;
+static float cl_acc = 0.0f;
+static bool cl_jumppend = false; // move packet counter
 
 static void *SV_thread(void *arg) { // pthread wrapper, the local server for singleplayer
     (void)arg;
@@ -34,24 +36,43 @@ static void *SV_thread(void *arg) { // pthread wrapper, the local server for sin
     return NULL;
 }
 
-static void CL_writenet(Camera *cam, Body *player, Vector2 *look) { // input -> move packet -> local movement and camera
-    InputState in = GetInputState();
-    look->x -= in.mouse.x * 0.003f;         // yaw, sens as a const for now
-    look->y += in.mouse.y * 0.003f;         // pitch, Camera_Update negates + clamps it
+static void CL_sendmove(const InputState *in, Vector2 look, bool jump)
+{
+    if (cl_sock < 0) return;
 
-    if (cl_sock >= 0) {
-        pckt_move_t mv = {0};
-        mv.type = MOVE;
-        mv.seq = ++cl_seq;
-        mv.side = (int8_t)in.side;
-        mv.forwrd = (int8_t)in.forward;
-        mv.buttons = (in.jump ? BTN_JUMP : 0) | (in.crouch ? BTN_CROUCH : 0);
-        mv.yaw = look->x;
-        mv.pitch = look->y;
-        send(cl_sock, &mv, sizeof mv, 0);
+    pckt_move_t mv = {0};
+    mv.type    = MOVE;
+    mv.seq     = ++cl_seq;
+    mv.side    = (int8_t)in->side;
+    mv.forwrd  = (int8_t)in->forward;
+    mv.buttons = (jump ? BTN_JUMP : 0) | (in->crouch ? BTN_CROUCH : 0);
+    mv.yaw     = look.x;
+    mv.pitch   = look.y;
+
+    send(cl_sock, &mv, sizeof mv, 0);
+}
+
+static void CL_runtick(Body *player, const InputState *in, Vector2 look, bool jump)
+{
+    CL_sendmove(in, look, jump);
+    UpdateBody(player, TICK_DT, look.x, in->side, in->forward, jump, in->crouch);
+}
+
+static void CL_writenet(Camera *cam, Body *player, Vector2 *look) {
+    InputState in = GetInputState();
+    look->x -= in.mouse.x * 0.003f;
+    look->y += in.mouse.y * 0.003f;
+
+    if (in.jump) cl_jumppend = true;
+
+    cl_acc += GetFrameTime();
+
+    while (cl_acc >= TICK_DT) {
+        cl_acc -= TICK_DT;
+        CL_runtick(player, &in, *look, cl_jumppend);
+        cl_jumppend = false;
     }
 
-    UpdateBody(player, look->x, in.side, in.forward, in.jump, in.crouch);
     Camera_Update(cam, player, *look, 0.0f);
 }
 
@@ -88,12 +109,12 @@ void CL_main() {
             case 2: CloseWindow(); return;
         }
     }
-    else if (state == CL_PLAYSINGLE) { // else, so a state change only takes effect next frame
-        CL_single();                   // otherwise the keypress that changed it leaks into it
+    else if (state == CL_PLAYSINGLE) {
+        CL_single();
     }
     else if (state == CL_CONNECTING) {
         switch (CL_prompt()) {
-            case 1: // user typed an address and hit enter
+            case 1:
                 if (cl_sock >= 0) state = CL_PLAYMULTI;
                 else state = CL_MENU;
                 break;

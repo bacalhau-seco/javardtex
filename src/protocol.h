@@ -2,6 +2,10 @@
 #define PROTOCOL_H
 #include <stdint.h>
 
+#define TICKRATE 128
+#define TICK_NS  (1000000000 / (TICKRATE))
+#define TICK_DT  (1.0f / (TICKRATE))
+
 typedef enum {
     LEAVE = 0,
     JOIN = 1,

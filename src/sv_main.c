@@ -26,13 +26,74 @@ static int SV_FindSlot(client_t *slots, int maxplayers, const struct sockaddr_in
     return -1;
 }
 
-void SV_main(char *ip, int port, int maxplayers, int gamemode)
+static void SV_HandleJoin(client_t *slots, int maxplayers, const struct sockaddr_in *from, const pckt_join_t *j, int64_t now)
+{
+    if (SV_FindSlot(slots, maxplayers, from) >= 0) {
+        printf("player is already present\n");
+        return;
+    }
+
+    for (int i = 0; i < maxplayers; i++) {
+        if (slots[i].state != FREE) continue;
+
+        slots[i].state = CONNECTED;
+        slots[i].addr = *from;
+        snprintf(slots[i].name, sizeof slots[i].name, "%.*s", (int)sizeof j->name, j->name);
+        slots[i].lastmsg = now;
+        return;
+    }
+
+    printf("server is full\n");
+}
+
+static void SV_HandleMove(client_t *slots, int maxplayers, const struct sockaddr_in *from, const pckt_move_t *m, int64_t now)
+{
+    (void)m;
+
+    int s = SV_FindSlot(slots, maxplayers, from);
+    if (s < 0) return;
+
+    slots[s].lastmsg = now;
+}
+
+static void SV_ReadPackets(int sockfd, client_t *slots, int maxplayers, int64_t now)
 {
     char buf[1400];
+
+    for (;;) {
+        struct sockaddr_in from;
+        socklen_t fromlen = sizeof from;
+
+        ssize_t n = recvfrom(sockfd, buf, sizeof buf, MSG_DONTWAIT, (struct sockaddr *)&from, &fromlen);
+        if (n < 1) break;
+
+        switch ((uint8_t)buf[0]) {
+            case JOIN: {
+                if (n < (ssize_t)sizeof(pckt_join_t)) break;
+
+                pckt_join_t j;
+                memcpy(&j, buf, sizeof j);
+                SV_HandleJoin(slots, maxplayers, &from, &j, now);
+                break;
+            }
+            case MOVE: {
+                if (n < (ssize_t)sizeof(pckt_move_t)) break;
+
+                pckt_move_t m;
+                memcpy(&m, buf, sizeof m);
+                SV_HandleMove(slots, maxplayers, &from, &m, now);
+                break;
+            }
+        }
+    }
+}
+
+
+void SV_main(char *ip, int port, int maxplayers, int gamemode)
+{
     struct timespec tick;
     uint64_t tc = 0; // tick count
     int playercount = 0;
-    int playerexists = 0;
     
 
     if (maxplayers < 1) {
@@ -48,57 +109,9 @@ void SV_main(char *ip, int port, int maxplayers, int gamemode)
 
     for (;;) {
         int64_t tf = get_time_ns();
-        playerexists = 0;
 
-        struct sockaddr_in from;
-        socklen_t fromlen = sizeof(from);
-        ssize_t n = recvfrom(sockfd, buf, sizeof(buf), MSG_DONTWAIT, (struct sockaddr *)&from, &fromlen); // gets message from the clients
+        SV_ReadPackets(sockfd, slots, maxplayers, tf);
 
-        // JOIN A SERVER
-        if (n != -1) { // if the buffer isnt empty
-            switch ((uint8_t)buf[0]) {
-                case JOIN: {
-                    pckt_join_t j;
-                    memcpy(&j, buf, sizeof(j));
-                    for (int i = 0; i < maxplayers; i++) {
-                        if (slots[i].addr.sin_addr.s_addr == from.sin_addr.s_addr && slots[i].addr.sin_port == from.sin_port ) {
-                            printf("player is already present");
-                            playerexists = 1; // it seems like i LOVE to make 1 time use variables
-                                              // i will find diferent logic for this
-                                              // right now its fine ig
-                            break;
-                        }
-                    }
-                    if (playerexists == 0) {
-                        for (int i = 0; i < maxplayers; i++){ 
-                            if (slots[i].state == FREE) {
-                                slots[i].state = CONNECTED; 
-                                slots[i].addr = from; 
-                                snprintf(slots[i].name, sizeof slots[i].name, "%.*s", (int)sizeof j.name, j.name);
-                                slots[i].lastmsg = tf;
-                                break;
-                            }
-                        }
-                    }
-
-                    break;
-                }
-                case MOVE: {
-                    if (n < (ssize_t)sizeof(pckt_move_t)) break;
-                    pckt_move_t m;
-                    memcpy(&m, buf, sizeof m);
-                    int s = SV_FindSlot(slots, maxplayers, &from);
-                    if (s < 0) break;
-                    slots[s].lastmsg = tf;
-                    break;
-                }
-                char ip[INET_ADDRSTRLEN];
-                inet_ntop(AF_INET, &from.sin_addr, ip, sizeof ip);
-                sendto(sockfd, "welcome player", 4, 0, (struct sockaddr *)&from, fromlen);
-            
-            }
-        }
-        
         // counts the players
         playercount = 0; 
         for (int i = 0; i < maxplayers; i++) {

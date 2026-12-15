@@ -14,12 +14,11 @@ void Body_OnLand(Body *body)
     }
 }
 
-void UpdateBody(Body *body, float rot, char side, char forward, bool jumpPressed, bool crouchHold)
+void UpdateBody(Body *body, float delta, float rot, char side, char forward, bool jumpPressed, bool crouchHold)
 {
     Vector2 input = (Vector2){ (float)side, (float)forward }; // side = strafe input / forward = forward input
     if ((side != 0) && (forward != 0)) input = Vector2Normalize(input); // normalizes input
 
-    float delta = GetFrameTime();
 
     if (!body->isGrounded) body->velocity.z -= GRAVITY*delta;
 
