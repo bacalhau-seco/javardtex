@@ -17,6 +17,15 @@ static int64_t get_time_ns() {
     return (int64_t)t.tv_sec*1000000000+t.tv_nsec;
 } 
 
+static int SV_FindSlot(client_t *slots, int maxplayers, const struct sockaddr_in *from) {
+    for (int i = 0; i < maxplayers; i++) {
+        if (slots[i].state == CONNECTED &&
+            slots[i].addr.sin_addr.s_addr == from->sin_addr.s_addr &&
+            slots[i].addr.sin_port == from->sin_port) return i;
+    }
+    return -1;
+}
+
 void SV_main(char *ip, int port, int maxplayers, int gamemode)
 {
     char buf[1400];
@@ -72,6 +81,15 @@ void SV_main(char *ip, int port, int maxplayers, int gamemode)
                         }
                     }
 
+                    break;
+                }
+                case MOVE: {
+                    if (n < (ssize_t)sizeof(pckt_move_t)) break;
+                    pckt_move_t m;
+                    memcpy(&m, buf, sizeof m);
+                    int s = SV_FindSlot(slots, maxplayers, &from);
+                    if (s < 0) break;
+                    slots[s].lastmsg = tf;
                     break;
                 }
                 char ip[INET_ADDRSTRLEN];
