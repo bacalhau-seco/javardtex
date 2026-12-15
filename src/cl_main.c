@@ -76,17 +76,43 @@ static void CL_writenet(Camera *cam, Body *player, Vector2 *look) {
     Camera_Update(cam, player, *look, 0.0f);
 }
 
-static void CL_readnet() { // reads whatever the server sent us this frame
+static void CL_applysnapshot(Body *player, const pckt_snapshot_t *snap)
+{
+    for (int i = 0; i < snap->count; i++) {
+        const pckt_pstate_t *p = &snap->players[i];
+
+        if (p->slot != snap->yourslot) continue;
+
+        player->position = (Vector3){ p->pos[0], p->pos[1], p->pos[2] };
+        player->velocity = (Vector3){ p->vel[0], p->vel[1], p->vel[2] };
+        player->isGrounded = (p->flags & PSTATE_GROUNDED) != 0;
+        return;
+    }
+}
+
+static void CL_readnet(Body *player)
+{
     char buf[1400];
+
     if (cl_sock < 0) return;
 
-    ssize_t n = recv(cl_sock, buf, sizeof(buf), MSG_DONTWAIT); // recieves data from the server
-    if (n > 1) {
-        switch ((uint8_t)buf[0]) { // will get the packet type
-            case SNAPSHOT:
-                printf("snapshot recieved");
-                break;
+    for (;;) {
+        ssize_t n = recv(cl_sock, buf, sizeof buf, MSG_DONTWAIT);
+        if (n < 1) break;
 
+        switch ((uint8_t)buf[0]) {
+            case SNAPSHOT: {
+                if (n < (ssize_t)SNAPSHOT_SIZE(0)) break;
+
+                pckt_snapshot_t snap = {0};
+                memcpy(&snap, buf, (size_t)n < sizeof snap ? (size_t)n : sizeof snap);
+
+                if (snap.count > MAX_PLAYERS) break;
+                if (n < (ssize_t)SNAPSHOT_SIZE(snap.count)) break;
+
+                CL_applysnapshot(player, &snap);
+                break;
+            }
         }
     }
 }
@@ -204,7 +230,7 @@ void CL_multi() { // this is where the Multiplayer game runs,
         return;
     }
 
-    CL_readnet();
+    CL_readnet(&player);
     CL_writenet(&cam, &player, &look);
     BeginMode3D(cam);
         DrawLevel();
@@ -234,7 +260,7 @@ void CL_single() { // this is where the Singleplayer game runs,
         return;
     }
 
-    CL_readnet();
+    CL_readnet(&player);
     CL_writenet(&cam, &player, &look);
 
     BeginMode3D(cam);

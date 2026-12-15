@@ -1,5 +1,4 @@
 typedef enum {CL_MENU, CL_CONNECTING, CL_PLAYSINGLE, CL_PLAYMULTI} clstate_t;
-typedef enum {BTN_CROUCH = 1, BTN_JUMP = 2} clbutton_t; // bit flags, they get OR'd into pckt_move_t.buttons
 
 void CL_main();
 
