@@ -179,7 +179,7 @@ void SV_main(char *ip, int port, int maxplayers, int gamemode)
         if (remaning > 0) {
             tick.tv_sec = remaning / 1000000000;
             tick.tv_nsec = remaning % 1000000000;
-            printf("tick time: %.3f ms | waiting time: %.3f ms | playercount: %i, maxplayers: %i | tick: %lu |\n", delta / 1e6, remaning / 1e6, playercount, maxplayers, tc);
+            //printf("tick time: %.3f ms | waiting time: %.3f ms | playercount: %i, maxplayers: %i | tick: %lu |\n", delta / 1e6, remaning / 1e6, playercount, maxplayers, tc);
             nanosleep(&tick, NULL);
         }else {
             printf("compra um server novo, seu pobre\n");
