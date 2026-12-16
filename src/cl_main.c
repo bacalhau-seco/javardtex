@@ -29,6 +29,8 @@ static int cl_sock = -1;  // socket talking to the server, -1 when not connected
 static uint32_t cl_seq = 0;
 static float cl_acc = 0.0f;
 static bool cl_jumppend = false; // move packet counter
+static pckt_pstate_t cl_remote[MAX_PLAYERS];
+static int cl_remotecount = 0;
 
 static void *SV_thread(void *arg) { // pthread wrapper, the local server for singleplayer
     (void)arg;
@@ -78,15 +80,30 @@ static void CL_writenet(Camera *cam, Body *player, Vector2 *look) {
 
 static void CL_applysnapshot(Body *player, const pckt_snapshot_t *snap)
 {
+    cl_remotecount = 0;
+
     for (int i = 0; i < snap->count; i++) {
         const pckt_pstate_t *p = &snap->players[i];
 
-        if (p->slot != snap->yourslot) continue;
+        if (p->slot != snap->yourslot) {
+            cl_remote[cl_remotecount++] = *p;
+            continue;
+        }
 
         player->position = (Vector3){ p->pos[0], p->pos[1], p->pos[2] };
         player->velocity = (Vector3){ p->vel[0], p->vel[1], p->vel[2] };
         player->isGrounded = (p->flags & PSTATE_GROUNDED) != 0;
-        return;
+    }
+}
+
+static void CL_drawplayers(void)
+{
+    for (int i = 0; i < cl_remotecount; i++) {
+        const pckt_pstate_t *p = &cl_remote[i];
+
+        Vector3 center = { p->pos[0], p->pos[1], p->pos[2] + STAND_HEIGHT * 0.5f };
+
+        DrawCubeWires(center, 32.0f, 32.0f, STAND_HEIGHT, RED);
     }
 }
 
@@ -234,6 +251,7 @@ void CL_multi() { // this is where the Multiplayer game runs,
     CL_writenet(&cam, &player, &look);
     BeginMode3D(cam);
         DrawLevel();
+        CL_drawplayers();
     EndMode3D();
 
 }
